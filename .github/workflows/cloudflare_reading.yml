@@ -1,0 +1,72 @@
+name: Update Daily Bible Reading on Cloudflare
+
+on:
+  schedule:
+    - cron: "5 0 * * *"
+      timezone: America/Boise
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cloudflare-daily-bible-reading
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    # Both hosts update during the trial. Only Cloudflare updates after cutover.
+    if: github.ref == 'refs/heads/main' && (vars.CLOUDFLARE_PAGES_ENABLED == 'true' || vars.HOSTING_PROVIDER == 'cloudflare')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Cloudflare configuration
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_URL: ${{ vars.CLOUDFLARE_PAGES_URL }}
+        run: |
+          test -n "$CF_TOKEN" || { echo "Missing CLOUDFLARE_API_TOKEN secret"; exit 1; }
+          test -n "$CF_ACCOUNT" || { echo "Missing CLOUDFLARE_ACCOUNT_ID secret"; exit 1; }
+          test -n "$CF_URL" || { echo "Missing CLOUDFLARE_PAGES_URL variable"; exit 1; }
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Test calendar and generator
+        run: python -m unittest discover -s tests -v
+      - name: Generate today's Boise reading
+        env:
+          ESV_API_KEY: ${{ secrets.ESV_API_KEY }}
+        run: python generate_page.py
+      # Use Cloudflare's official Pages CI uploader; no project CLI config needed.
+      - name: Deploy current page to Cloudflare
+        id: cloudflare
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy _site --project-name=daily-bible-reading --branch=main
+      - name: Verify this Cloudflare deployment
+        env:
+          PAGE_URL: ${{ steps.cloudflare.outputs.deployment-url }}
+        run: python verify_live.py
+      - name: Verify permanent Cloudflare address
+        env:
+          PAGE_URL: ${{ vars.CLOUDFLARE_PAGES_URL }}
+        run: python verify_live.py
+      - name: Keep the overnight schedule active
+        run: |
+          last_commit=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - last_commit )) -ge 2592000 ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "Keep daily reading schedule active"
+            git push origin HEAD:main
+          fi
+      - name: Remove local generated reading
+        if: always()
+        run: rm -rf _site
