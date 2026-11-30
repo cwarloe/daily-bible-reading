@@ -19,6 +19,8 @@ concurrency:
 
 jobs:
   generate:
+    # Keep publishing here until Cloudflare has passed live and scheduled checks.
+    if: vars.HOSTING_PROVIDER != 'cloudflare'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:

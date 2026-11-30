@@ -1,6 +1,9 @@
 # Daily M'Cheyne Bible Reading
 
-Permanent page: https://cwarloe.github.io/daily-bible-reading/
+Current permanent page: https://cwarloe.github.io/daily-bible-reading/
+
+Cloudflare migration is prepared but is not live until the setup and live checks
+in [CLOUDFLARE_MIGRATION.md](CLOUDFLARE_MIGRATION.md) are completed.
 
 One clean page with today's four readings: each Bible reference followed by
 the ESV text. No verse numbers, footnotes, section headings, or family/private
@@ -17,7 +20,9 @@ validation/README.md for the full calendar audit.
 
 ## Deployment
 
-GitHub Pages uses the GitHub Actions source. `ESV_API_KEY` belongs only in the
+GitHub Pages currently uses the GitHub Actions source. The daily workflows also
+support a staged Cloudflare Pages migration; GitHub remains the default until
+`HOSTING_PROVIDER=cloudflare` is configured after verification. `ESV_API_KEY` belongs only in the
 repository Actions secrets. Generated HTML goes to ignored `_site/index.html`,
 is uploaded to Pages, and is checked against the live URL after deployment.
 The temporary Actions artifact is deleted after the run (one-day expiration
